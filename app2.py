@@ -1,4 +1,5 @@
 import requests
+from requests.exceptions import HTTPError, ConnectionError
 URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3:8b"
 AGENT = "assistant"
@@ -7,12 +8,14 @@ AGENT = "assistant"
 def send_and_receive(current_model = MODEL, messages = None, is_exit=False):
     if is_exit:
         payload = {"model": current_model, "keep_alive": 0}
-        requests.post(URL, json=payload)
+        resp = requests.post(URL, json=payload)
+        resp.raise_for_status()
         return -1
     else:
         payload = {"model": current_model, "messages": messages, "keep_alive": -1}
         payload["stream"] = False
         resp = requests.post(URL, json=payload)
+        resp.raise_for_status()
         answer = resp.json()["message"]["content"]
         return answer
 
@@ -25,14 +28,22 @@ def main():
     
     while True:
         prompt = input("Enter your input: ")
-        if prompt.lower() == "exit":
-            send_and_receive(is_exit=True)
-            break
-        else:
-            update_messages(prompt, mem)
-            answer = send_and_receive(messages=mem)
-            print(answer)
-            update_messages(answer, mem, who=AGENT)
+        try:
+            if prompt.lower() == "exit":
+                send_and_receive(is_exit=True)
+                break
+            else:
+                update_messages(prompt, mem)
+                answer = send_and_receive(messages=mem)
+                print(answer)
+                update_messages(answer, mem, who=AGENT)
+        except (ConnectionError, HTTPError) as e:
+            print("Error: ", e)
+            if prompt.lower() == "exit":
+                print("Program will stop.")
+                break
+            else:
+                mem.pop()
 
 if __name__ == "__main__":
     main()
